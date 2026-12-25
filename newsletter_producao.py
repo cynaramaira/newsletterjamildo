@@ -1,5 +1,8 @@
 import os
+import json
+import re
 import smtplib
+import urllib.parse
 from datetime import datetime, timezone, timedelta
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
@@ -46,10 +49,22 @@ DIAS_SEMANA = {
     6: "domingo",
 }
 
+
 def aplicar_utm(url):
     """Adiciona os parâmetros de rastreamento para alimentar o GA4 e o News Consumer Insights."""
     separador = "&" if "?" in url else "?"
     return f"{url}{separador}utm_source=newsletter&utm_medium=email&utm_campaign=giro_jamildo"
+
+
+def gerar_link_descadastro(email_leitor):
+    """Gera link mailto: pré-preenchido com o e-mail do leitor para solicitar cancelamento."""
+    assunto = urllib.parse.quote("Cancelar inscrição na newsletter Jamildo.com")
+    corpo = urllib.parse.quote(
+        f"Olá, equipe do Jamildo.com.\n\n"
+        f"Solicito o cancelamento da inscrição da newsletter para o e-mail: {email_leitor}\n"
+    )
+    return f"mailto:jamildo.com@gmail.com?subject={assunto}&body={corpo}"
+
 
 def obter_titulo_newsletter():
     """Gera o assunto dinâmico com dia da semana e data no horário de Brasília."""
@@ -59,9 +74,56 @@ def obter_titulo_newsletter():
     data_formatada = agora.strftime("%d/%m")
     return f"Giro Jamildo: Destaques desta {nome_dia} ({data_formatada})"
 
+
+def nome_arquivo_override_hoje():
+    """Retorna o nome do arquivo temporário de hoje no formato edicao-DD-MM.json."""
+    fuso_brasilia = timezone(timedelta(hours=-3))
+    data_str = datetime.now(fuso_brasilia).strftime("%d-%m")
+    return f"edicao-{data_str}.json"
+
+
+def ler_override_do_dia():
+    """Procura o arquivo temporário edicao-DD-MM.json na raiz do repositório."""
+    nome_arquivo = nome_arquivo_override_hoje()
+    if os.path.exists(nome_arquivo):
+        try:
+            with open(nome_arquivo, "r", encoding="utf-8") as f:
+                print(f"Arquivo temporário encontrado: {nome_arquivo}")
+                return json.load(f)
+        except Exception as e:
+            print(f"Erro ao ler {nome_arquivo}: {e}. Seguindo fluxo padrão.")
+    return None
+
+
+def converter_markdown_para_html(texto_md):
+    """Converte Markdown simples (#, ##, **, *, [link](url)) para HTML estilizado no padrão Jamildo.com."""
+    blocos = []
+    linhas = texto_md.strip().splitlines()
+    for linha in linhas:
+        l = linha.strip()
+        if not l:
+            continue
+        l = re.sub(
+            r'\[([^\]]+)\]\((https?://[^\)]+)\)',
+            r'<a href="\2" target="_blank" style="color: #024796; font-weight: bold; text-decoration: underline;">\1</a>',
+            l
+        )
+        l = re.sub(r'\*\*([^\*]+)\*\*', r'<strong>\1</strong>', l)
+        l = re.sub(r'\*([^\*]+)\*', r'<em>\1</em>', l)
+        if l.startswith("## "):
+            blocos.append(f'<h3 style="margin: 18px 0 8px 0; font-size: 17px; color: #024796;">{l[3:]}</h3>')
+        elif l.startswith("# "):
+            blocos.append(f'<h2 style="margin: 0 0 12px 0; font-size: 21px; color: #024796; line-height: 1.3;">{l[2:]}</h2>')
+        elif l.startswith("- ") or l.startswith("* "):
+            blocos.append(f'<p style="margin: 0 0 8px 14px; font-size: 15px; line-height: 1.6; color: #333333;">• {l[2:]}</p>')
+        else:
+            blocos.append(f'<p style="margin: 0 0 14px 0; font-size: 15px; line-height: 1.6; color: #333333;">{l}</p>')
+    return "\n".join(blocos)
+
+
 def carregar_inscritos_google_sheets(nome_planilha="Inscritos Newsletter Jamildo"):
     """
-    Lê e consolida os e-mails da Página1 (Reader Revenue - Col A) 
+    Lê e consolida os e-mails da Página1 (Reader Revenue - Col A)
     e da aba do Forms (Respostas ao formulário 2 - Col B).
     Mantém privacidade total: nenhum endereço é impresso nos logs.
     """
@@ -93,6 +155,7 @@ def carregar_inscritos_google_sheets(nome_planilha="Inscritos Newsletter Jamildo
     except Exception as e:
         print(f"Erro ao ler inscritos no Google Sheets: {e}")
         return [EMAIL_REMETENTE]
+
 
 def extrair_metadados_materia(url, limite_dias=0):
     """
@@ -186,6 +249,7 @@ def extrair_metadados_materia(url, limite_dias=0):
 
     return registro
 
+
 def obter_ultimas_noticias_portal():
     """Busca as notícias recém-publicadas diretamente na capa e no canal de últimas."""
     urls = []
@@ -209,6 +273,7 @@ def obter_ultimas_noticias_portal():
             print(f"Erro ao ler {fonte}: {e}")
 
     return urls
+
 
 def consultar_mais_lidas_ga4():
     """Consulta os acessos de hoje no GA4."""
@@ -244,10 +309,103 @@ def consultar_mais_lidas_ga4():
 
     return candidatas
 
-def construir_estrutura_html(noticias, origem_texto):
+
+def construir_html_texto_livre(texto_md, faixa_email="Giro Diário · Mensagem Especial", titulo="", link=""):
+    """Monta uma newsletter composta apenas por texto em Markdown nas cores do Jamildo.com."""
+    conteudo_html = converter_markdown_para_html(texto_md)
+    bloco_titulo = (
+        f'<h2 style="margin: 0 0 16px 0; font-size: 20px; color: #024796; '
+        f'border-bottom: 2px solid #f83d03; padding-bottom: 8px;">{titulo}</h2>'
+        if titulo else ""
+    )
+    botao_html = ""
+    if link:
+        botao_html = f"""
+        <div style="text-align: center; margin-top: 20px;">
+            <a href="{link}" target="_blank" style="display: inline-block; background-color: #f83d03; color: #ffffff; padding: 11px 22px; border-radius: 4px; text-decoration: none; font-weight: bold; font-size: 14px;">
+                Acessar agora &rarr;
+            </a>
+        </div>
+        """
+
+    return f"""<!DOCTYPE html>
+<html lang="pt-br">
+<head><meta charset="utf-8"></head>
+<body style="margin: 0; padding: 25px 0; background-color: #f0f2f5; font-family: Arial, Helvetica, sans-serif;">
+    <table align="center" border="0" cellpadding="0" cellspacing="0" width="100%" style="max-width: 600px; background-color: #ffffff; border-radius: 8px; overflow: hidden; border: 1px solid #e0e0e0;">
+        <tr>
+            <td align="center" style="background-color: #024796; padding: 22px;">
+                <img src="https://jamildo.com/media/uploads/brancologojamildo_6xe6mA0.png" alt="Jamildo.com" width="180" style="display: block; max-width: 180px;">
+            </td>
+        </tr>
+        <tr>
+            <td style="background-color: #f83d03; padding: 6px 20px; text-align: center; color: #ffffff; font-size: 12px; font-weight: bold; letter-spacing: 0.5px;">
+                {faixa_email.upper()}
+            </td>
+        </tr>
+        <tr>
+            <td style="padding: 28px 24px;">
+                {bloco_titulo}
+                {conteudo_html}
+                {botao_html}
+
+                <!-- Bloco de engajamento no Google -->
+                <div style="background-color: #f8f9fa; border: 1px solid #e2e8f0; border-radius: 6px; padding: 16px; text-align: center; margin-top: 26px;">
+                    <p style="margin: 0 0 10px 0; font-size: 13px; color: #333333; line-height: 1.4;">
+                        Acompanhe nossos bastidores políticos e apurações exclusivas também no Google:
+                    </p>
+                    <a href="https://profile.google/@blogdejamildo" target="_blank" style="display: inline-block; background-color: #024796; color: #ffffff; padding: 9px 20px; border-radius: 20px; text-decoration: none; font-weight: bold; font-size: 12px; border: 1px solid #013774;">
+                        Seguir o Blog de Jamildo no Google &rarr;
+                    </a>
+                </div>
+            </td>
+        </tr>
+        <tr>
+            <td style="background-color: #f7f8fa; padding: 18px 24px; text-align: center; border-top: 1px solid #eeeeee;">
+                <p style="font-size: 12px; color: #777777; margin: 0; line-height: 1.4;">
+                    Curadoria de notícias produzida pela redação do <strong>Jamildo.com</strong>.
+                </p>
+                <p style="font-size: 11px; color: #888888; margin: 10px 0 0 0; line-height: 1.4;">
+                    Não deseja mais receber nossos e-mails?
+                    <a href="__LINK_DESCADASTRO__" style="color: #024796; text-decoration: underline;">
+                        Cancelar inscrição
+                    </a>
+                </p>
+            </td>
+        </tr>
+    </table>
+</body>
+</html>
+"""
+
+
+def construir_estrutura_html(noticias, origem_texto, recado=None):
     """Monta o e-mail responsivo nas cores Azul (#024796) e Laranja (#f83d03)."""
     destaque = noticias[0]
     secundarias = noticias[1:]
+
+    bloco_recado = ""
+    if recado and recado.get("texto"):
+        botao_recado = ""
+        if recado.get("link"):
+            botao_recado = f"""
+            <a href="{recado['link']}" target="_blank" style="display: inline-block; background-color: #f83d03; color: #ffffff; padding: 10px 20px; border-radius: 4px; text-decoration: none; font-weight: bold; font-size: 13px; margin-top: 12px;">
+                Acessar material especial &rarr;
+            </a>
+            """
+        titulo_recado = recado.get("titulo") or "Recado da Redação"
+        texto_recado_html = converter_markdown_para_html(recado["texto"])
+        bloco_recado = f"""
+        <div style="background-color: #fff5f2; border: 2px solid #f83d03; border-radius: 6px; padding: 18px; margin-bottom: 24px; text-align: center;">
+            <h3 style="margin: 0 0 10px 0; font-size: 18px; color: #024796;">
+                {titulo_recado}
+            </h3>
+            <div style="text-align: left;">
+                {texto_recado_html}
+            </div>
+            {botao_recado}
+        </div>
+        """
 
     url_destaque_utm = aplicar_utm(destaque["url"])
 
@@ -293,6 +451,16 @@ def construir_estrutura_html(noticias, origem_texto):
         </div>
         """
 
+    secao_secundarias = ""
+    if blocos_secundarios:
+        secao_secundarias = f"""
+                <h4 style="color: #024796; border-bottom: 2px solid #024796; padding-bottom: 6px; margin: 0 0 20px 0; font-size: 14px; text-transform: uppercase;">
+                    Outros destaques editoriais
+                </h4>
+
+                {blocos_secundarios}
+        """
+
     return f"""<!DOCTYPE html>
 <html lang="pt-br">
 <head><meta charset="utf-8"></head>
@@ -310,6 +478,7 @@ def construir_estrutura_html(noticias, origem_texto):
         </tr>
         <tr>
             <td style="padding: 24px;">
+                {bloco_recado}
                 <div style="border: 2px solid #024796; border-radius: 6px; padding: 16px; margin-bottom: 26px; background-color: #ffffff;">
                     {foto_capa}
                     <span style="background-color: #f83d03; color: #ffffff; padding: 3px 8px; font-size: 11px; font-weight: bold; border-radius: 3px; text-transform: uppercase;">
@@ -328,11 +497,7 @@ def construir_estrutura_html(noticias, origem_texto):
                     </a>
                 </div>
 
-                <h4 style="color: #024796; border-bottom: 2px solid #024796; padding-bottom: 6px; margin: 0 0 20px 0; font-size: 14px; text-transform: uppercase;">
-                    Outros destaques editoriais
-                </h4>
-
-                {blocos_secundarios}
+                {secao_secundarias}
 
                 <!-- Bloco de engajamento no Google -->
                 <div style="background-color: #f8f9fa; border: 1px solid #e2e8f0; border-radius: 6px; padding: 16px; text-align: center; margin-top: 15px; margin-bottom: 10px;">
@@ -350,6 +515,12 @@ def construir_estrutura_html(noticias, origem_texto):
                 <p style="font-size: 12px; color: #777777; margin: 0; line-height: 1.4;">
                     Curadoria de notícias produzida pela redação do <strong>Jamildo.com</strong>.
                 </p>
+                <p style="font-size: 11px; color: #888888; margin: 10px 0 0 0; line-height: 1.4;">
+                    Não deseja mais receber nossos e-mails?
+                    <a href="__LINK_DESCADASTRO__" style="color: #024796; text-decoration: underline;">
+                        Cancelar inscrição
+                    </a>
+                </p>
             </td>
         </tr>
     </table>
@@ -357,70 +528,128 @@ def construir_estrutura_html(noticias, origem_texto):
 </html>
 """
 
+
 def processar_envio():
-    modo = os.getenv("INPUT_MODO", "auto")
-    links_informados = os.getenv("INPUT_LINKS", "")
+    override = ler_override_do_dia()
+    acao = override.get("acao", "auto") if override else os.getenv("INPUT_MODO", "auto")
 
-    noticias_finais = []
-    urls_usadas = set()
+    if acao == "pausar":
+        print(f"Envio de hoje pausado pelo arquivo temporário {nome_arquivo_override_hoje()}. Abortando.")
+        return
 
-    if modo == "manual" and links_informados:
-        print("Modo Manual: processando links fornecidos via disparador.")
-        urls_alvo = [u.strip() for u in links_informados.split(",") if u.strip()][:5]
-        for url in urls_alvo:
-            materia = extrair_metadados_materia(url, limite_dias=30)
-            if materia["titulo"]:
-                materia["origem_label"] = "Seleção Manual"
-                noticias_finais.append(materia)
-                urls_usadas.add(materia["url"])
-        faixa_email = "Giro Diário · Seleção da Redação"
+    recado = None
+    if override and override.get("texto") and acao in ("recado", "links"):
+        recado = {
+            "titulo": override.get("titulo", "").strip(),
+            "texto": override.get("texto", "").strip(),
+            "link": override.get("link", "").strip(),
+        }
+
+    assunto_custom = override.get("assunto", "").strip() if override else ""
+
+    if acao == "texto":
+        texto_md = override.get("texto", "").strip()
+        if not texto_md:
+            print("Ação 'texto' definida no JSON, mas o campo 'texto' está vazio. Abortando.")
+            return
+        print("Modo Texto Livre: pulando GA4 e feed, gerando edição em Markdown.")
+        html_email = construir_html_texto_livre(
+            texto_md,
+            faixa_email="Giro Diário · Mensagem Especial",
+            titulo=override.get("titulo", "").strip(),
+            link=override.get("link", "").strip(),
+        )
+        assunto_email = assunto_custom or obter_titulo_newsletter()
     else:
-        print("Modo Automático: buscando do GA4 com trava estrita de frescor (apenas hoje)...")
-        candidatas_ga4 = consultar_mais_lidas_ga4()
+        noticias_finais = []
+        urls_usadas = set()
+        links_json = override.get("links", []) if override else []
+        links_env = os.getenv("INPUT_LINKS", "")
 
-        for url in candidatas_ga4:
-            materia = extrair_metadados_materia(url, limite_dias=0)
-            if materia["valida"] and url not in urls_usadas:
-                materia["origem_label"] = "Mais Lida"
-                noticias_finais.append(materia)
-                urls_usadas.add(url)
-                print(f"GA4 -> {materia['titulo']}")
-            if len(noticias_finais) == 5:
-                break
+        modo_manual = False
+        if acao == "links" and links_json:
+            modo_manual = True
+            urls_alvo = [u.strip() for u in links_json if u.strip()][:5]
+            print("Modo Links Manuais (JSON): pulando GA4 e feed.")
+            for url in urls_alvo:
+                materia = extrair_metadados_materia(url, limite_dias=30)
+                if materia["titulo"]:
+                    materia["origem_label"] = "Seleção Manual"
+                    noticias_finais.append(materia)
+                    urls_usadas.add(materia["url"])
+            faixa_email = "Giro Diário · Seleção da Redação"
+        elif acao == "manual" and links_env:
+            modo_manual = True
+            print("Modo Manual: processando links fornecidos via disparador.")
+            urls_alvo = [u.strip() for u in links_env.split(",") if u.strip()][:5]
+            for url in urls_alvo:
+                materia = extrair_metadados_materia(url, limite_dias=30)
+                if materia["titulo"]:
+                    materia["origem_label"] = "Seleção Manual"
+                    noticias_finais.append(materia)
+                    urls_usadas.add(materia["url"])
+            faixa_email = "Giro Diário · Seleção da Redação"
+        else:
+            print("Modo Automático: buscando do GA4 com trava estrita de frescor (apenas hoje)...")
+            candidatas_ga4 = consultar_mais_lidas_ga4()
 
-        total_ga4 = len(noticias_finais)
-
-        # Se o GA4 tiver menos de 5 por conta de delay, completa com as últimas publicadas hoje
-        if len(noticias_finais) < 5:
-            faltam = 5 - len(noticias_finais)
-            print(f"GA4 forneceu {total_ga4} matérias de hoje. Completando {faltam} do Feed do portal...")
-            urls_feed = obter_ultimas_noticias_portal()
-
-            for url in urls_feed:
-                if url in urls_usadas:
-                    continue
+            for url in candidatas_ga4:
                 materia = extrair_metadados_materia(url, limite_dias=0)
-                if materia["valida"]:
-                    materia["origem_label"] = "Últimas Notícias"
+                if materia["valida"] and url not in urls_usadas:
+                    materia["origem_label"] = "Mais Lida"
                     noticias_finais.append(materia)
                     urls_usadas.add(url)
-                    print(f"Feed -> {materia['titulo']}")
+                    print(f"GA4 -> {materia['titulo']}")
                 if len(noticias_finais) == 5:
                     break
 
-        if total_ga4 >= 5:
-            faixa_email = "Giro Diário · As 5 Notícias Mais Lidas"
-        elif total_ga4 > 0:
-            faixa_email = "Giro Diário · Mais Lidas e Destaques de Hoje"
-        else:
-            faixa_email = "Giro Diário · As Principais Notícias de Hoje"
+            total_ga4 = len(noticias_finais)
 
-    if len(noticias_finais) < 5:
-        print(f"Quantidade insuficiente ({len(noticias_finais)} notícias de hoje). Abortando.")
+            # Se o GA4 tiver menos de 5 por conta de delay, completa com as últimas publicadas hoje
+            if len(noticias_finais) < 5:
+                faltam = 5 - len(noticias_finais)
+                print(f"GA4 forneceu {total_ga4} matérias de hoje. Completando {faltam} do Feed do portal...")
+                urls_feed = obter_ultimas_noticias_portal()
+
+                for url in urls_feed:
+                    if url in urls_usadas:
+                        continue
+                    materia = extrair_metadados_materia(url, limite_dias=0)
+                    if materia["valida"]:
+                        materia["origem_label"] = "Últimas Notícias"
+                        noticias_finais.append(materia)
+                        urls_usadas.add(url)
+                        print(f"Feed -> {materia['titulo']}")
+                    if len(noticias_finais) == 5:
+                        break
+
+            if total_ga4 >= 5:
+                faixa_email = "Giro Diário · As 5 Notícias Mais Lidas"
+            elif total_ga4 > 0:
+                faixa_email = "Giro Diário · Mais Lidas e Destaques de Hoje"
+            else:
+                faixa_email = "Giro Diário · As Principais Notícias de Hoje"
+
+        if modo_manual:
+            if len(noticias_finais) < 1:
+                print("Nenhum link manual válido encontrado. Abortando.")
+                return
+        elif len(noticias_finais) < 5:
+            print(f"Quantidade insuficiente ({len(noticias_finais)} notícias de hoje). Abortando.")
+            return
+
+        html_email = construir_estrutura_html(noticias_finais, faixa_email, recado=recado)
+        assunto_email = assunto_custom or obter_titulo_newsletter()
+
+    # Trava opcional para testes locais (em produção fica desligada: default "0")
+    if os.getenv("MODO_TESTE_LOCAL", "0") == "1":
+        html_preview = html_email.replace("__LINK_DESCADASTRO__", gerar_link_descadastro(EMAIL_REMETENTE))
+        with open("preview_newsletter.html", "w", encoding="utf-8") as f:
+            f.write(html_preview)
+        print("MODO TESTE LOCAL ATIVO: Nenhum e-mail foi enviado.")
+        print(f"Assunto: {assunto_email}")
+        print("Prévia salva em: preview_newsletter.html")
         return
-
-    html_email = construir_estrutura_html(noticias_finais, faixa_email)
-    assunto_email = obter_titulo_newsletter()
 
     lista_inscritos = carregar_inscritos_google_sheets()
 
@@ -438,12 +667,13 @@ def processar_envio():
             servidor.login(BREVO_SMTP_LOGIN, BREVO_SMTP_KEY)
 
             for idx, email_leitor in enumerate(lista_inscritos, start=1):
+                html_individual = html_email.replace("__LINK_DESCADASTRO__", gerar_link_descadastro(email_leitor))
                 mensagem = MIMEMultipart("alternative")
                 mensagem["Subject"] = assunto_email
                 mensagem["From"] = f"Jamildo.com <{EMAIL_REMETENTE}>"
                 mensagem["To"] = email_leitor
                 mensagem["Reply-To"] = "jamildo.com@gmail.com"
-                mensagem.attach(MIMEText(html_email, "html"))
+                mensagem.attach(MIMEText(html_individual, "html"))
 
                 servidor.sendmail(EMAIL_REMETENTE, email_leitor, mensagem.as_string())
                 print(f"[{idx}/{total_inscritos}] Mensagem enviada com sucesso.")
@@ -451,6 +681,7 @@ def processar_envio():
         print("Ciclo finalizado com sucesso via Brevo.")
     except Exception as e:
         print(f"Erro no envio SMTP: {e}")
+
 
 if __name__ == "__main__":
     processar_envio()
