@@ -31,7 +31,7 @@
     .painel {
       background: #ffffff;
       width: 100%;
-      max-width: 680px;
+      max-width: 720px;
       border-radius: 8px;
       padding: 30px;
       box-shadow: 0 4px 18px rgba(0, 0, 0, 0.08);
@@ -40,7 +40,7 @@
     .topo {
       border-bottom: 3px solid var(--azul-primario);
       padding-bottom: 16px;
-      margin-bottom: 24px;
+      margin-bottom: 20px;
     }
 
     h1 {
@@ -62,7 +62,7 @@
       border-radius: 0 4px 4px 0;
       font-size: 13px;
       line-height: 1.5;
-      margin-bottom: 22px;
+      margin-bottom: 18px;
     }
 
     .bloco-chave {
@@ -70,7 +70,21 @@
       border: 1px solid #ffeeba;
       border-radius: 6px;
       padding: 14px;
-      margin-bottom: 22px;
+      margin-bottom: 18px;
+    }
+
+    .status-override {
+      background: #f8f9fa;
+      border: 1px solid var(--borda);
+      border-radius: 6px;
+      padding: 12px 14px;
+      font-size: 13px;
+      margin-bottom: 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
     }
 
     .campo {
@@ -85,22 +99,29 @@
       color: #333333;
     }
 
-    input[type="text"], input[type="password"] {
+    input[type="text"], input[type="password"], textarea {
       width: 100%;
       padding: 10px 12px;
       border: 1px solid var(--borda);
       border-radius: 4px;
       font-size: 14px;
+      font-family: inherit;
     }
 
-    input[type="text"]:focus, input[type="password"]:focus {
+    textarea {
+      min-height: 120px;
+      resize: vertical;
+    }
+
+    input:focus, textarea:focus {
       outline: none;
       border-color: var(--azul-primario);
     }
 
     .opcoes-modo {
-      display: flex;
-      gap: 20px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 10px;
       margin-bottom: 20px;
       background: #fafafa;
       padding: 12px;
@@ -109,30 +130,75 @@
     }
 
     .radio-label {
-      font-size: 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .check-inline {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      margin: 12px 0;
+      background: #fff5f2;
+      border: 1px solid #ffd6c9;
+      padding: 10px 12px;
+      border-radius: 4px;
       font-weight: 600;
       cursor: pointer;
     }
 
-    .botao-disparo {
-      width: 100%;
-      background-color: var(--laranja-destaque);
-      color: #ffffff;
-      padding: 14px;
+    .botoes {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 15px;
+    }
+
+    .botao {
+      padding: 13px 14px;
       border: none;
       border-radius: 6px;
-      font-size: 16px;
+      font-size: 14px;
       font-weight: 700;
       cursor: pointer;
-      margin-top: 15px;
       transition: background-color 0.2s ease;
+    }
+
+    .botao-secundario {
+      background-color: var(--azul-primario);
+      color: #ffffff;
+    }
+
+    .botao-secundario:hover {
+      background-color: var(--azul-escuro);
+    }
+
+    .botao-disparo {
+      background-color: var(--laranja-destaque);
+      color: #ffffff;
     }
 
     .botao-disparo:hover {
       background-color: #d83402;
     }
 
-    .botao-disparo:disabled {
+    .botao-cinza {
+      background-color: #e9ecef;
+      color: #222222;
+      padding: 6px 10px;
+      font-size: 12px;
+    }
+
+    .botao-cinza:hover {
+      background-color: #dde2e6;
+    }
+
+    .botao:disabled {
       background-color: #cccccc;
       cursor: not-allowed;
     }
@@ -157,6 +223,12 @@
       color: #721c24;
       border: 1px solid #f5c6cb;
     }
+
+    .info {
+      background-color: #edf4fc;
+      color: #013774;
+      border: 1px solid #bfd7f2;
+    }
   </style>
 </head>
 <body>
@@ -169,8 +241,8 @@
 
   <div class="instrucoes">
     <strong>Orientações para a redação:</strong><br>
-    &bull; <strong>Modo Automático:</strong> o robô puxa as 5 matérias mais lidas hoje no Google Analytics.<br>
-    &bull; <strong>Modo Manual:</strong> cole os links exatos de 5 reportagens do site para o disparo personalizado.
+    &bull; <strong>Automático:</strong> o robô puxa as 5 matérias mais lidas hoje no GA4.<br>
+    &bull; <strong>Auto + Recado / Manual / Texto Livre / Pausar:</strong> salva um arquivo temporário <code>edicao-DD-MM.json</code> que vale apenas para o dia de hoje.
   </div>
 
   <div class="bloco-chave">
@@ -181,15 +253,22 @@
     </span>
   </div>
 
+  <div class="status-override">
+    <span id="status-override-texto">Informe a chave para conferir se há override ativo hoje.</span>
+    <button class="botao botao-cinza" onclick="apagarOverrideHoje()">Apagar override de hoje</button>
+  </div>
+
   <div class="opcoes-modo">
-    <label class="radio-label">
-      <input type="radio" name="modo_envio" value="auto" checked onchange="alternarModo()"> 
-      Automático (Top 5 GA4)
-    </label>
-    <label class="radio-label">
-      <input type="radio" name="modo_envio" value="manual" onchange="alternarModo()"> 
-      Manual (Colar 5 links)
-    </label>
+    <label class="radio-label"><input type="radio" name="modo_envio" value="auto" checked onchange="alternarModo()"> Automático (Top 5 GA4)</label>
+    <label class="radio-label"><input type="radio" name="modo_envio" value="recado" onchange="alternarModo()"> Auto + Recado Especial</label>
+    <label class="radio-label"><input type="radio" name="modo_envio" value="links" onchange="alternarModo()"> Manual (1 a 5 links)</label>
+    <label class="radio-label"><input type="radio" name="modo_envio" value="texto" onchange="alternarModo()"> Texto Livre (Markdown)</label>
+    <label class="radio-label"><input type="radio" name="modo_envio" value="pausar" onchange="alternarModo()"> Pausar envio de hoje</label>
+  </div>
+
+  <div class="campo" id="secao-assunto" style="display: none;">
+    <label for="assunto">Assunto personalizado do e-mail (opcional):</label>
+    <input type="text" id="assunto" placeholder="Ex.: Giro Jamildo Especial de Natal">
   </div>
 
   <div id="secao-links-manuais" style="display: none;">
@@ -198,33 +277,55 @@
       <input type="text" id="materia1" placeholder="https://jamildo.com/politica/...">
     </div>
     <div class="campo">
-      <label>2. Segundo Destaque:</label>
+      <label>2. Segundo Destaque (opcional):</label>
       <input type="text" id="materia2" placeholder="https://jamildo.com/...">
     </div>
     <div class="campo">
-      <label>3. Terceiro Destaque:</label>
+      <label>3. Terceiro Destaque (opcional):</label>
       <input type="text" id="materia3" placeholder="https://jamildo.com/...">
     </div>
     <div class="campo">
-      <label>4. Quarto Destaque:</label>
+      <label>4. Quarto Destaque (opcional):</label>
       <input type="text" id="materia4" placeholder="https://jamildo.com/...">
     </div>
     <div class="campo">
-      <label>5. Quinto Destaque:</label>
+      <label>5. Quinto Destaque (opcional):</label>
       <input type="text" id="materia5" placeholder="https://jamildo.com/...">
+    </div>
+    <label class="check-inline">
+      <input type="checkbox" id="incluirRecadoManual" onchange="alternarModo()">
+      <span>Opcional: incluir um recado especial acima desses links</span>
+    </label>
+  </div>
+
+  <div id="secao-recado" style="display: none;">
+    <div class="campo">
+      <label for="titulo">Título do recado / edição especial:</label>
+      <input type="text" id="titulo" placeholder="Ex.: Feliz Natal!">
+    </div>
+    <div class="campo">
+      <label for="texto">Texto (aceita Markdown simples: #, ##, **negrito**, *itálico*, [link](url)):</label>
+      <textarea id="texto" placeholder="Escreva aqui o recado ou o texto completo da edição..."></textarea>
+    </div>
+    <div class="campo">
+      <label for="link">Link do botão (opcional):</label>
+      <input type="text" id="link" placeholder="https://jamildo.com/...">
     </div>
   </div>
 
-  <button class="botao-disparo" id="btnDisparar" onclick="executarDisparo()">
-    Disparar Newsletter Agora
-  </button>
+  <div class="botoes">
+    <button class="botao botao-secundario" id="btnSalvarOverride" onclick="salvarOverrideHoje()">
+      Salvar para o envio das 19h24
+    </button>
+    <button class="botao botao-disparo" id="btnDisparar" onclick="executarDisparo()">
+      Disparar Newsletter Agora
+    </button>
+  </div>
 
   <div id="alerta-status"></div>
 </div>
 
 <script>
-  // CONFIGURAÇÕES DO REPOSITÓRIO NO GITHUB
-  // Substitua pelos dados da sua conta e do repositório
   const CONFIG_GITHUB = {
     usuario: "cynaramaira",
     repositorio: "newsletterjamildo",
@@ -232,73 +333,250 @@
     branch: "main"
   };
 
-  // Ao abrir a página, recupera a chave salva anteriormente
+  function obterNomeArquivoHoje() {
+    // Calcula DD-MM no fuso de Brasília (UTC-3)
+    const agora = new Date();
+    const utcMs = agora.getTime() + (agora.getTimezoneOffset() * 60000);
+    const brt = new Date(utcMs - (3 * 3600000));
+    const dd = String(brt.getDate()).padStart(2, "0");
+    const mm = String(brt.getMonth() + 1).padStart(2, "0");
+    return `edicao-${dd}-${mm}.json`;
+  }
+
+  function textoParaBase64Utf8(texto) {
+    const bytes = new TextEncoder().encode(texto);
+    let binario = "";
+    bytes.forEach(b => binario += String.fromCharCode(b));
+    return btoa(binario);
+  }
+
+  function base64Utf8ParaTexto(b64) {
+    const limpo = b64.replace(/\s+/g, "");
+    const binario = atob(limpo);
+    const bytes = Uint8Array.from(binario, c => c.charCodeAt(0));
+    return new TextDecoder().decode(bytes);
+  }
+
+  function obterToken() {
+    return document.getElementById("chaveAcesso").value.trim();
+  }
+
+  function headersGitHub(token) {
+    return {
+      "Accept": "application/vnd.github.v3+json",
+      "Authorization": `token ${token}`,
+      "Content-Type": "application/json"
+    };
+  }
+
   window.addEventListener("DOMContentLoaded", () => {
     const chaveSalva = localStorage.getItem("jamildo_newsletter_token");
     if (chaveSalva) {
       document.getElementById("chaveAcesso").value = chaveSalva;
+      verificarStatusHoje();
     }
+    alternarModo();
   });
 
   function alternarModo() {
-    const modoManual = document.querySelector('input[name="modo_envio"]:checked').value === "manual";
-    document.getElementById("secao-links-manuais").style.display = modoManual ? "block" : "none";
+    const modo = document.querySelector('input[name="modo_envio"]:checked').value;
+    const recadoNoManual = document.getElementById("incluirRecadoManual").checked;
+    const mostrarRecado = (modo === "recado" || modo === "texto" || (modo === "links" && recadoNoManual));
+    document.getElementById("secao-recado").style.display = mostrarRecado ? "block" : "none";
+    document.getElementById("secao-links-manuais").style.display = (modo === "links") ? "block" : "none";
+    document.getElementById("secao-assunto").style.display = (modo !== "auto" && modo !== "pausar") ? "block" : "none";
+  }
+
+  function montarPayload() {
+    const acao = document.querySelector('input[name="modo_envio"]:checked').value;
+    const recadoNoManual = document.getElementById("incluirRecadoManual").checked;
+    const enviarTexto = (acao === "recado" || acao === "texto" || (acao === "links" && recadoNoManual));
+    const links = ["materia1", "materia2", "materia3", "materia4", "materia5"]
+      .map(id => document.getElementById(id).value.trim())
+      .filter(u => u.length > 10);
+
+    return {
+      acao,
+      assunto: document.getElementById("assunto").value.trim(),
+      titulo: enviarTexto ? document.getElementById("titulo").value.trim() : "",
+      texto: enviarTexto ? document.getElementById("texto").value.trim() : "",
+      link: enviarTexto ? document.getElementById("link").value.trim() : "",
+      links: acao === "links" ? links : []
+    };
+  }
+
+  async function buscarArquivoHoje(token) {
+    const nome = obterNomeArquivoHoje();
+    const url = `https://api.github.com/repos/${CONFIG_GITHUB.usuario}/${CONFIG_GITHUB.repositorio}/contents/${nome}?ref=${CONFIG_GITHUB.branch}`;
+    const resp = await fetch(url, { headers: headersGitHub(token) });
+    if (resp.status === 404) {
+      return { existe: false, nome, sha: null, conteudo: null };
+    }
+    if (!resp.ok) {
+      throw new Error(`HTTP ${resp.status} ao consultar ${nome}`);
+    }
+    const data = await resp.json();
+    let conteudo = null;
+    try {
+      conteudo = JSON.parse(base64Utf8ParaTexto(data.content));
+    } catch (e) {}
+    return { existe: true, nome, sha: data.sha, conteudo };
+  }
+
+  async function verificarStatusHoje() {
+    const token = obterToken();
+    const el = document.getElementById("status-override-texto");
+    if (!token) return;
+    try {
+      const status = await buscarArquivoHoje(token);
+      if (status.existe) {
+        const acaoAtiva = (status.conteudo && status.conteudo.acao) ? status.conteudo.acao : "auto";
+        el.innerHTML = `<strong>${status.nome}</strong> ativo no GitHub (ação: <code>${acaoAtiva}</code>).`;
+      } else {
+        el.innerHTML = `Nenhum override ativo para hoje (<strong>${status.nome}</strong> não existe).`;
+      }
+    } catch (e) {
+      el.textContent = `Não foi possível verificar o override: ${e.message}`;
+    }
+  }
+
+  async function gravarOverrideNoGitHub(token, payload) {
+    const atual = await buscarArquivoHoje(token);
+    const url = `https://api.github.com/repos/${CONFIG_GITHUB.usuario}/${CONFIG_GITHUB.repositorio}/contents/${atual.nome}`;
+    const corpo = {
+      message: `Define override da newsletter (${atual.nome}: ${payload.acao})`,
+      content: textoParaBase64Utf8(JSON.stringify(payload, null, 2)),
+      branch: CONFIG_GITHUB.branch
+    };
+    if (atual.existe && atual.sha) {
+      corpo.sha = atual.sha;
+    }
+    const resp = await fetch(url, {
+      method: "PUT",
+      headers: headersGitHub(token),
+      body: JSON.stringify(corpo)
+    });
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({}));
+      throw new Error(err.message || `HTTP ${resp.status}`);
+    }
+    return atual.nome;
+  }
+
+  async function salvarOverrideHoje() {
+    const token = obterToken();
+    if (!token) {
+      exibirMensagem("Informe a Chave de Autorização da Redação antes de salvar.", "erro");
+      return;
+    }
+    localStorage.setItem("jamildo_newsletter_token", token);
+
+    const payload = montarPayload();
+    if (payload.acao === "auto") {
+      exibirMensagem("No modo Automático não é necessário salvar override. Para limpar um arquivo antigo, clique em 'Apagar override de hoje'.", "info");
+      return;
+    }
+    if (payload.acao === "links" && payload.links.length === 0) {
+      exibirMensagem("Cole pelo menos 1 link válido no modo Manual.", "erro");
+      return;
+    }
+    if ((payload.acao === "recado" || payload.acao === "texto") && !payload.texto) {
+      exibirMensagem("Preencha o campo de texto antes de salvar.", "erro");
+      return;
+    }
+
+    const btn = document.getElementById("btnSalvarOverride");
+    btn.disabled = true;
+    try {
+      const nome = await gravarOverrideNoGitHub(token, payload);
+      exibirMensagem(`Arquivo <strong>${nome}</strong> salvo no GitHub! Quando o cron rodar às 19h24 (ou se você disparar agora), essa configuração será usada.`, "sucesso");
+      await verificarStatusHoje();
+    } catch (e) {
+      exibirMensagem(`Erro ao salvar override: ${e.message}`, "erro");
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  async function apagarOverrideHoje() {
+    const token = obterToken();
+    if (!token) {
+      exibirMensagem("Informe a Chave de Autorização da Redação antes de apagar.", "erro");
+      return;
+    }
+    localStorage.setItem("jamildo_newsletter_token", token);
+
+    try {
+      const atual = await buscarArquivoHoje(token);
+      if (atual.existe && atual.sha) {
+        const url = `https://api.github.com/repos/${CONFIG_GITHUB.usuario}/${CONFIG_GITHUB.repositorio}/contents/${atual.nome}`;
+        const resp = await fetch(url, {
+          method: "DELETE",
+          headers: headersGitHub(token),
+          body: JSON.stringify({
+            message: `Remove override da newsletter (${atual.nome})`,
+            sha: atual.sha,
+            branch: CONFIG_GITHUB.branch
+          })
+        });
+        if (!resp.ok) {
+          const err = await resp.json().catch(() => ({}));
+          throw new Error(err.message || `HTTP ${resp.status}`);
+        }
+        exibirMensagem(`Arquivo <strong>${atual.nome}</strong> apagado do GitHub. A newsletter volta ao modo automático normal.`, "info");
+      } else {
+        exibirMensagem(`Nenhum arquivo <strong>${atual.nome}</strong> ativo para apagar.`, "info");
+      }
+
+      ["assunto", "titulo", "texto", "link", "materia1", "materia2", "materia3", "materia4", "materia5"].forEach(id => {
+        document.getElementById(id).value = "";
+      });
+      document.getElementById("incluirRecadoManual").checked = false;
+      alternarModo();
+      await verificarStatusHoje();
+    } catch (e) {
+      exibirMensagem(`Erro ao apagar override: ${e.message}`, "erro");
+    }
   }
 
   async function executarDisparo() {
-    const campoChave = document.getElementById("chaveAcesso");
-    const token = campoChave.value.trim();
-    const painelStatus = document.getElementById("alerta-status");
+    const token = obterToken();
     const botao = document.getElementById("btnDisparar");
-    const modo = document.querySelector('input[name="modo_envio"]:checked').value;
+    const payload = montarPayload();
 
     if (!token) {
       exibirMensagem("Informe a Chave de Autorização da Redação antes de enviar.", "erro");
       return;
     }
 
-    // Salva a chave no navegador para as próximas edições
-    localStorage.setItem("jamildo_newsletter_token", token);
-
-    let linksColetados = "";
-
-    if (modo === "manual") {
-      const links = [
-        document.getElementById("materia1").value.trim(),
-        document.getElementById("materia2").value.trim(),
-        document.getElementById("materia3").value.trim(),
-        document.getElementById("materia4").value.trim(),
-        document.getElementById("materia5").value.trim()
-      ];
-
-      const todosPreenchidos = links.every(url => url.length > 10);
-      if (!todosPreenchidos) {
-        exibirMensagem("Preencha os 5 links de matérias para autorizar o envio manual.", "erro");
-        return;
-      }
-
-      linksColetados = links.join(",");
+    if (payload.acao === "links" && payload.links.length === 0) {
+      exibirMensagem("Preencha pelo menos 1 link válido para autorizar o envio manual.", "erro");
+      return;
+    }
+    if ((payload.acao === "recado" || payload.acao === "texto") && !payload.texto) {
+      exibirMensagem("Preencha o campo de texto antes de disparar.", "erro");
+      return;
     }
 
+    localStorage.setItem("jamildo_newsletter_token", token);
     botao.disabled = true;
     botao.innerText = "Enviando comando para o servidor...";
-    painelStatus.style.display = "none";
 
     try {
-      const endpoint = `https://api.github.com/repos/${CONFIG_GITHUB.usuario}/${CONFIG_GITHUB.repositorio}/actions/workflows/${CONFIG_GITHUB.arquivoWorkflow}/dispatches`;
+      if (payload.acao !== "auto") {
+        await gravarOverrideNoGitHub(token, payload);
+        await verificarStatusHoje();
+      }
 
+      const endpoint = `https://api.github.com/repos/${CONFIG_GITHUB.usuario}/${CONFIG_GITHUB.repositorio}/actions/workflows/${CONFIG_GITHUB.arquivoWorkflow}/dispatches`;
       const resposta = await fetch(endpoint, {
         method: "POST",
-        headers: {
-          "Accept": "application/vnd.github.v3+json",
-          "Authorization": `token ${token}`,
-          "Content-Type": "application/json"
-        },
+        headers: headersGitHub(token),
         body: JSON.stringify({
           ref: CONFIG_GITHUB.branch,
           inputs: {
-            modo: modo,
-            links: linksColetados
+            modo: payload.acao === "links" ? "manual" : "auto",
+            links: payload.acao === "links" ? payload.links.join(",") : ""
           }
         })
       });
